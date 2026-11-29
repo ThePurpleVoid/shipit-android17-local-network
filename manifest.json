@@ -1,0 +1,188 @@
+{
+  "packageBase": "dev.shipit.android17localnetwork",
+  "summary": "Printer Finder: a printer-discovery app targeting SDK 37. The broken flavor has only INTERNET, so its SSDP multicast discovery and its TCP 9100 connect are blocked on Android 17. The fixed flavor declares and requests ACCESS_LOCAL_NETWORK through the real system dialog before it touches the LAN.",
+  "breakDescription": "With targetSdk 37 and only the INTERNET permission, the 'Find printers' SSDP M-SEARCH to 239.255.255.250:1900 and the 'Connect to printer' TCP connect to gatewayIP:9100 are blocked. Per developer.android.com, UDP fails with EPERM and TCP typically times out. The card shows the real exception text and elapsed time.",
+  "fixDescription": "Declare android.permission.ACCESS_LOCAL_NETWORK in the manifest. Check it with checkSelfPermission and request it with ActivityResultContracts.RequestPermission before any LAN call. Once the user allows it in the system dialog, the same SSDP send succeeds.",
+  "reproduces": true,
+  "flows": {
+    "cap-broken-discovery-eperm": {
+      "variant": "broken",
+      "description": "Broken build, INTERNET only. Tap 'Find printers' and the result card turns red with the SocketException from the multicast send (expected: EPERM).",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Find printers"
+        },
+        {
+          "waitMs": 7000
+        }
+      ]
+    },
+    "cap-broken-connect-timeout": {
+      "variant": "broken",
+      "description": "Broken build. Tap 'Connect to printer' and the card shows the TCP connect to gateway:9100 and how it failed (expected: SocketTimeoutException after about 5 seconds).",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Connect to printer"
+        },
+        {
+          "waitMs": 8000
+        }
+      ]
+    },
+    "cap-fixed-permission-allow": {
+      "variant": "fixed",
+      "description": "Fixed build starting with the permission revoked. Tap 'Find printers', the real Android 17 local network permission dialog appears, tap Allow, tap 'Find printers' again, and the card turns green with 'Discovery sent'.",
+      "steps": [
+        {
+          "shell": "pm revoke dev.shipit.android17localnetwork.fixed android.permission.ACCESS_LOCAL_NETWORK"
+        },
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Find printers"
+        },
+        {
+          "waitMs": 2000
+        },
+        {
+          "tapText": "Allow"
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Find printers"
+        },
+        {
+          "waitMs": 7000
+        }
+      ]
+    },
+    "cap-fixed-permission-denied": {
+      "variant": "fixed",
+      "description": "Fixed build. The user taps 'Don't allow' in the real system dialog. The app does not fire a doomed socket call. The status reads 'Local network: not granted' and the card asks for the permission.",
+      "steps": [
+        {
+          "shell": "pm revoke dev.shipit.android17localnetwork.fixed android.permission.ACCESS_LOCAL_NETWORK"
+        },
+        {
+          "shell": "pm clear-permission-flags dev.shipit.android17localnetwork.fixed android.permission.ACCESS_LOCAL_NETWORK user-set user-fixed"
+        },
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Find printers"
+        },
+        {
+          "waitMs": 2000
+        },
+        {
+          "tapText": "Don't allow"
+        },
+        {
+          "waitMs": 2000
+        }
+      ]
+    },
+    "cap-fixed-connect": {
+      "variant": "fixed",
+      "description": "Fixed build with the permission granted. Tap 'Connect to printer' and the TCP call to gateway:9100 now reaches the network. Whatever comes back (Connected, or refused or timed out because the emulator gateway has no printer) is shown verbatim and is not filtered by the platform.",
+      "steps": [
+        {
+          "shell": "pm grant dev.shipit.android17localnetwork.fixed android.permission.ACCESS_LOCAL_NETWORK"
+        },
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Connect to printer"
+        },
+        {
+          "waitMs": 8000
+        }
+      ]
+    }
+  },
+  "snippets": {
+    "code-udp-discovery-send": {
+      "description": "The SSDP discovery send every printer or scanner app makes. On Android 17 without ACCESS_LOCAL_NETWORK, socket.send() is the line that fails (EPERM per the docs).",
+      "file": "app/src/main/java/dev/shipit/demo/LocalNetworkProbe.kt",
+      "startLine": 52,
+      "endLine": 62,
+      "highlight": [
+        60
+      ]
+    },
+    "code-tcp-connect": {
+      "description": "The raw-printing TCP connect to port 9100. Same code before and after. Blocked TCP typically shows up as a timeout, not a permission error.",
+      "file": "app/src/main/java/dev/shipit/demo/LocalNetworkProbe.kt",
+      "startLine": 65,
+      "endLine": 71,
+      "highlight": [
+        68
+      ]
+    },
+    "code-fixed-manifest": {
+      "description": "The fix, part 1: declare ACCESS_LOCAL_NETWORK, the new runtime permission in API 37 (NEARBY_DEVICES group).",
+      "file": "app/src/fixed/AndroidManifest.xml",
+      "startLine": 1,
+      "endLine": 7,
+      "highlight": [
+        4,
+        5
+      ]
+    },
+    "code-fixed-runtime-request": {
+      "description": "The fix, part 2: check the permission and request it with the Activity Result API. The real system dialog does the rest.",
+      "file": "app/src/fixed/java/dev/shipit/demo/Variant.kt",
+      "startLine": 21,
+      "endLine": 31,
+      "highlight": [
+        22,
+        24,
+        27,
+        28
+      ]
+    },
+    "code-gate-before-socket": {
+      "description": "Gate every LAN call on the permission so the app asks instead of letting a socket hang until it times out.",
+      "file": "app/src/main/java/dev/shipit/demo/MainActivity.kt",
+      "startLine": 78,
+      "endLine": 85,
+      "highlight": [
+        78,
+        83
+      ]
+    }
+  },
+  "notReproducible": [
+    "Not run on an emulator in this stage (the capture stage runs it). The exact exception text (EPERM on the UDP send, SocketTimeoutException on TCP) is what developer.android.com says to expect, and the capture must confirm it. CHECK: confirm the emulator's Wi-Fi or Ethernet interface counts as 'local network' and the broken flavor actually fails.",
+    "No real printer or scanner exists on the emulator's virtual LAN. In the fixed flavor, discovery usually reports 0 devices answered, and the TCP 9100 connect reaches the virtual gateway and is refused or times out. The fix is shown by the send succeeding and by the permission state, not by a printer answering. Use --es printerHost <ip> to target a real listener.",
+    "CHECK: the permission dialog button labels ('Allow' / 'Don't allow') come from the platform and may differ on Android 17 images. Adjust tapText in cap-fixed-permission-allow and cap-fixed-permission-denied after a first capture. If another NEARBY_DEVICES permission is already granted, the docs say no dialog appears.",
+    "The NsdManager FLAG_SHOW_PICKER path (connect to one user-picked service without the permission) is documented but not implemented in this demo.",
+    "The enterprise pre-grant through DevicePolicyManager.setPermissionGrantState() needs a device-owner or profile-owner setup and is not shown."
+  ]
+}
