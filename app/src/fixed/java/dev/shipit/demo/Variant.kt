@@ -29,7 +29,11 @@ fun rememberLocalNetworkGate(): LocalNetworkGate {
     ) { result ->
         granted = result
     }
-    val statusText = if (granted) "granted" else "not granted"
+    val statusText = if (granted) {
+        "granted"
+    } else {
+        "not granted"
+    }
     return LocalNetworkGate(
         isGranted = granted,
         statusText = statusText,
